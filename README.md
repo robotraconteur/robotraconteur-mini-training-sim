@@ -2,7 +2,7 @@
 
 # Robot Raconteur Mini Training Simulator
 
-![The mini training simulator window](https://raw.githubusercontent.com/robotraconteur/robotraconteur-mini-training-sim/main/docs/figures/screenshot.png)
+<p align="center"><img src="https://raw.githubusercontent.com/robotraconteur/robotraconteur-mini-training-sim/main/docs/figures/screenshot.png" width="480" alt="The mini training simulator window"></p>
 
 A small desktop simulator with a Universal Robots UR5e robot, a vacuum gripper, three blocks on a table, and an
 overhead camera. It is a lightweight stand-in for
