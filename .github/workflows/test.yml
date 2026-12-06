@@ -1,0 +1,24 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  # Run the simulator under Xvfb in podman and run the Robot Raconteur standard devices clients against it
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: test/run_test.sh
+      env:
+        OUT_DIR: ${{ runner.temp }}/test_out
+      run: sh test/run_test.sh
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: test-output
+        path: |
+          ${{ runner.temp }}/test_out/*.log
+          ${{ runner.temp }}/test_out/*.jpg
+          ${{ runner.temp }}/test_out/*.png

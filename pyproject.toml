@@ -26,7 +26,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/robotraconteur/robotraconteur/tree/master/examples/mini_training_sim"
+Homepage = "https://github.com/robotraconteur/robotraconteur-mini-training-sim"
 
 [project.scripts]
 robotraconteur-mini-training-sim = "robotraconteur_mini_training_sim.app:main"

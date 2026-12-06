@@ -4,7 +4,9 @@ A small desktop simulator with a Universal Robots UR5e robot, a vacuum gripper, 
 overhead camera. It is a lightweight stand-in for
 [robotraconteur_training_sim](https://github.com/robotraconteur-contrib/robotraconteur_training_sim): it has no
 physics engine and does not need Gazebo or ROS, but it uses the same Robot Raconteur standard types and the same
-URLs, so the [standard devices examples](../standard_devices) work with it unchanged.
+URLs, so the Robot Raconteur
+[standard devices examples](https://github.com/robotraconteur/robotraconteur/tree/master/examples/standard_devices) work with it
+unchanged.
 
 | Device | URL | Type |
 |---|---|---|
@@ -15,35 +17,36 @@ URLs, so the [standard devices examples](../standard_devices) work with it uncha
 The same work cell runs in the browser on the
 [Robot Raconteur live demo](https://github.com/robotraconteur/robotraconteur_live_demo) UR5e page.
 
-## Running
+## Installing
 
-Python 3.9 or newer is required. The simulator is a Python package; install it in a virtual environment. From this
-directory:
+**Windows:** download the installer (`robotraconteur-mini-training-sim-<version>-setup-win64.exe`) from the
+[Releases](https://github.com/robotraconteur/robotraconteur-mini-training-sim/releases) page and start the simulator
+from the Start menu. Python is not needed.
+
+**Python (Windows, Linux, macOS):** Python 3.9 or newer is required. Install the simulator from PyPI in a virtual
+environment:
 
 ```sh
 python -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
-pip install .
+pip install robotraconteur-mini-training-sim
 robotraconteur-mini-training-sim
 ```
 
-To use the simulator without cloning the Robot Raconteur repository, install it directly from GitHub:
+`python -m robotraconteur_mini_training_sim` also starts the simulator.
 
-```sh
-pip install "robotraconteur-mini-training-sim @ git+https://github.com/robotraconteur/robotraconteur.git#subdirectory=examples/mini_training_sim"
-```
-
-`python -m robotraconteur_mini_training_sim` also starts the simulator. When changing the simulator, install it
-with `pip install -e .` so the changes take effect without reinstalling.
+## Running
 
 A window shows the work cell. Drag to rotate the view, scroll to zoom. Hold the joint buttons to jog the robot,
 and use the buttons below them to turn the gripper on and off, halt, enable, or reset the scene. Close the window or
 press Ctrl+C in the terminal to stop the simulator.
 
-Then run a client in another terminal, for example:
+Then run a client, for example from the
+[standard devices examples](https://github.com/robotraconteur/robotraconteur/tree/master/examples/standard_devices) in a clone of
+the [Robot Raconteur repository](https://github.com/robotraconteur/robotraconteur):
 
 ```sh
-cd ../standard_devices/robot/python
+cd robotraconteur/examples/standard_devices/robot/python
 python robot_client_trajectory.py ur
 ```
 
@@ -70,9 +73,31 @@ The UR5e work cell model (`ur5e_scene.glb`) and the work cell layout (`cell.json
 [robotraconteur-mini-training-sim-assets](https://pypi.org/project/robotraconteur-mini-training-sim-assets/)
 package, which is installed as a dependency.
 
+## Development
+
+Clone this repository and install it in editable mode, so changes take effect without reinstalling:
+
+```sh
+git clone https://github.com/robotraconteur/robotraconteur-mini-training-sim.git
+cd robotraconteur-mini-training-sim
+python -m venv venv
+source venv/bin/activate          # Windows: venv\Scripts\activate
+pip install -e .
+```
+
+[test/run_test.sh](test/run_test.sh) tests the simulator in podman on Linux: it runs the simulator under Xvfb and
+runs the standard devices robot and camera clients against it.
+
+The Windows installer is built by the [installers](.github/workflows/installers.yml) workflow with PyInstaller
+([packaging/pyinstaller](packaging/pyinstaller)) and NSIS ([packaging/nsis](packaging/nsis)). Publishing a GitHub
+release attaches the installer to the release and publishes the package to PyPI. The release tag must be the
+version in [robotraconteur_mini_training_sim/\_\_init\_\_.py](robotraconteur_mini_training_sim/__init__.py), for
+example `0.3.0`.
+
 ## Troubleshooting
 
-- Run `robotraconteur-mini-training-sim --debug` to print the messages between the window and the simulation.
+- Run `robotraconteur-mini-training-sim --debug` from a terminal to print the messages between the window and the
+  simulation.
 - The camera images are rendered by the camera view in the window, so the camera only works while the window is
   shown on the screen (not minimized).
 - On Linux, when started from a terminal inside a Snap application such as the VS Code Snap, the window may crash
@@ -80,3 +105,8 @@ package, which is installed as a dependency.
   the wrong GNOME settings. Start the simulator from a regular terminal instead.
 - If the 3D view stays empty or OpenGL errors are printed on Linux, for example in a virtual machine, try software
   rendering: `LIBGL_ALWAYS_SOFTWARE=1 robotraconteur-mini-training-sim`.
+
+## License
+
+Apache 2.0. The work cell model and layout in robotraconteur-mini-training-sim-assets include third-party files under
+the MIT and BSD 3-Clause licenses; see that package for details.

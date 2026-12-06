@@ -302,6 +302,10 @@ def main():
         print(f"unknown option {unknown[0]}\n{USAGE}", file=sys.stderr)
         sys.exit(2)
 
+    # Use the Fusion style on every platform: the window customizes control backgrounds, which the native Windows and
+    # macOS styles do not support, and the Windows installer only includes the Basic and Fusion styles.
+    # QT_QUICK_CONTROLS_STYLE can still choose another style.
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Fusion")
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("Robot Raconteur Mini Training Simulator")
 

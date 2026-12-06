@@ -1,30 +1,40 @@
 #!/bin/sh
-# Test examples/mini_training_sim in podman: start the simulator under Xvfb, drive it with smoke_client.py, run the
-# examples/standard_devices Python robot and camera clients against it, then stop it with SIGINT.
+# Test the simulator in podman: start it under Xvfb, drive it with smoke_client.py, run the Python robot and camera
+# clients from the Robot Raconteur examples/standard_devices against it, then stop it with SIGINT.
 #
-#   test/mini_training_sim/run_test.sh [wheel dir]
+#   test/run_test.sh [wheel dir]
 #
+# The clients come from the robotraconteur repository checkout in $ROBOTRACONTEUR_DIR, or from a shallow clone of
+# https://github.com/robotraconteur/robotraconteur if it is not set.
 # The simulator is installed from its pyproject.toml. Its dependencies come from PyPI, or first from [wheel dir] if
 # given, for example robotraconteur_live_demo/build/assets_wheel/dist to test an unpublished assets wheel.
 # Logs and the camera images the clients received are written to $OUT_DIR (default: a new temporary directory).
-# Not run by CI: it needs podman and takes a few minutes.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(cd "$HERE/../.." && pwd)
+ROOT=$(cd "$HERE/.." && pwd)
 WHEELS=
 if [ -n "$1" ]; then
     WHEELS=$(cd "$1" && pwd)
 fi
 OUT=${OUT_DIR:-$(mktemp -d -t mini_training_sim_test.XXXXXX)}
 mkdir -p "$OUT"
+RR=${ROBOTRACONTEUR_DIR:-}
+if [ -z "$RR" ]; then
+    RR="$OUT/robotraconteur"
+    rm -rf "$RR"
+    git clone -q --depth 1 --filter=blob:none --sparse https://github.com/robotraconteur/robotraconteur.git "$RR"
+    git -C "$RR" sparse-checkout set examples/standard_devices
+fi
+RR=$(cd "$RR" && pwd)
 
 podman build -q -t localhost/mini-training-sim-test "$HERE" >/dev/null
 rc=0
-podman run --rm --shm-size=1g -v "$ROOT/examples":/examples:ro -v "$HERE":/tests:ro -v "$OUT":/out:Z \
+podman run --rm --shm-size=1g -v "$ROOT":/sim_src:ro -v "$RR/examples":/examples:ro -v "$HERE":/tests:ro -v "$OUT":/out:Z \
     ${WHEELS:+-v "$WHEELS":/wheels:ro} -e FIND_LINKS="${WHEELS:+--find-links /wheels}" \
     localhost/mini-training-sim-test sh -c '
     set -e
-    cp -r /examples/mini_training_sim /tmp/sim
+    mkdir /tmp/sim
+    tar -C /sim_src --exclude=./.git --exclude=./venv --exclude=./.venv --exclude=./build --exclude=./dist -cf - . | tar -C /tmp/sim -xf -
     pip install -q --root-user-action=ignore $FIND_LINKS /tmp/sim
     pip install -q --root-user-action=ignore opencv-python-headless
     cd /tmp
