@@ -56,7 +56,25 @@ python robot_client_trajectory.py ur
 
 The vacuum gripper picks up a block when it is turned on (`close()`) with the suction cup touching the top of the
 block, and drops it when it is turned off (`open()`). The camera images are rendered by the 3D view in the window,
-so the camera only works while the window is open.
+so the camera only works while the window is open (or in headless mode).
+
+### Headless mode
+
+For automated tests and CI, `--headless` runs the simulator without a window:
+
+```sh
+robotraconteur-mini-training-sim --headless
+```
+
+The services are the same, and the camera images are rendered off screen, so they look the same as in the window.
+Stop the simulator with Ctrl+C or SIGTERM.
+
+Qt Quick 3D still needs a GPU API (OpenGL, Direct3D, Metal or Vulkan; software OpenGL such as Mesa llvmpipe works).
+On Windows and macOS, and on Linux with a desktop session, it uses the display's GPU API without opening a window.
+On Linux without a display (`DISPLAY` and `WAYLAND_DISPLAY` not set), for example in CI or a container, `--headless`
+starts its own [Xvfb](https://www.x.org/releases/current/doc/man/man1/Xvfb.1.xhtml) virtual display and stops it on
+exit, so Xvfb must be installed (for example `sudo apt install xvfb`). Qt's `QT_QPA_PLATFORM=offscreen` cannot be used:
+it has no GPU API, and the camera images would be blank.
 
 ## Files
 
@@ -65,6 +83,12 @@ so the camera only works while the window is open.
   the simulation and the window in the same process
 - [robotraconteur_mini_training_sim/main.qml](robotraconteur_mini_training_sim/main.qml) - The window: the work cell in
   Qt Quick 3D, the camera view, and the jog and gripper controls
+- [robotraconteur_mini_training_sim/WorkCell.qml](robotraconteur_mini_training_sim/WorkCell.qml) and
+  [CameraView.qml](robotraconteur_mini_training_sim/CameraView.qml) - The work cell scene and the overhead camera
+  view, used by the window and by headless mode
+- [robotraconteur_mini_training_sim/headless.py](robotraconteur_mini_training_sim/headless.py) and
+  [camera.qml](robotraconteur_mini_training_sim/camera.qml) - Headless mode: renders the camera view off screen, and
+  starts Xvfb on Linux without a display
 - [robotraconteur_mini_training_sim/scene.py](robotraconteur_mini_training_sim/scene.py) - Loads the work cell model
   and moves the robot links to the joint angles
 - [robotraconteur_mini_training_sim/ur5e_sim.py](robotraconteur_mini_training_sim/ur5e_sim.py) - The simulated
@@ -90,7 +114,7 @@ pip install -e .
 ```
 
 [test/run_test.sh](test/run_test.sh) tests the simulator in podman on Linux: it runs the simulator under Xvfb and
-runs the standard devices robot and camera clients against it.
+runs the standard devices robot and camera clients against it, then runs it with `--headless` without a display.
 
 The Windows installer is built by the [installers](.github/workflows/installers.yml) workflow with PyInstaller
 ([packaging/pyinstaller](packaging/pyinstaller)) and NSIS ([packaging/nsis](packaging/nsis)). Publishing a GitHub
@@ -103,7 +127,7 @@ example `0.3.0`.
 - Run `robotraconteur-mini-training-sim --debug` from a terminal to print the messages between the window and the
   simulation.
 - The camera images are rendered by the camera view in the window, so the camera only works while the window is
-  shown on the screen (not minimized).
+  shown on the screen (not minimized). Headless mode (`--headless`) does not have this limitation.
 - On Linux, when started from a terminal inside a Snap application such as the VS Code Snap, the window may crash
   with `GLib-GIO-ERROR ... does not contain a key named 'antialiasing'`. The Snap's environment variables point Qt to
   the wrong GNOME settings. Start the simulator from a regular terminal instead.

@@ -12,6 +12,10 @@ robotraconteur-mini-training-sim-assets package (scene.py loads it). It shows th
 renders the images the camera service sends, and has jog and gripper buttons. The simulation (ur5e_sim.py) runs in
 the same process; Panel carries the messages between them. Close the window or press Ctrl+C to stop.
 
+With --headless there is no window, for automated tests and CI: headless.HeadlessCamera renders the camera view
+(camera.qml) off screen. Qt Quick 3D still needs OpenGL (or another GPU API), which Qt's offscreen platform does not
+provide, so on Linux without a display --headless starts its own Xvfb virtual display.
+
 Run with the robotraconteur-mini-training-sim command or python -m robotraconteur_mini_training_sim.
 """
 
@@ -30,6 +34,7 @@ from PySide6.QtQuick import QQuickItem
 
 import robotraconteur_mini_training_sim_assets as assets
 
+from . import headless as headless_mode
 from . import scene as cell_scene
 from . import ur5e_sim
 
@@ -92,6 +97,7 @@ class Panel(QObject):
         self._scene = scene
         self._ready = False
         self._capture_view = None
+        self._headless_camera = None
         self._grabs = {}
         self._notice = ""
         self._notice_timer = QTimer(self)
@@ -130,6 +136,12 @@ class Panel(QObject):
     def attach(self, capture_view):
         """The window is up: start rendering camera images and get the scene state"""
         self._capture_view = capture_view
+        self._ready = True
+        self._send({"event": "hello"})
+
+    def attach_headless(self, camera):
+        """--headless: render the camera images with camera (headless.HeadlessCamera) and get the scene state"""
+        self._headless_camera = camera
         self._ready = True
         self._send({"event": "hello"})
 
@@ -206,6 +218,9 @@ class Panel(QObject):
 
     def _capture(self, d):
         fid = int(d["id"])
+        if self._headless_camera is not None:
+            self._capture_headless(fid, d)
+            return
         # Qt only renders a window that is shown on the screen
         window = self._capture_view.window()
         result = None
@@ -228,10 +243,25 @@ class Panel(QObject):
         result = self._grabs.pop(fid, None)
         if result is None:
             return
+        self._send_frame(fid, result.image(), quality)
+
+    def _capture_headless(self, fid, d):
+        try:
+            image = self._headless_camera.render()
+        except Exception as e:
+            self.cell.frames.on_frame(fid, error=f"rendering the camera image failed: {e}")
+            return
+        size = QSize(int(d["width"]), int(d["height"]))
+        if image.size() != size:
+            image = image.scaled(size, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                 Qt.TransformationMode.SmoothTransformation)
+        self._send_frame(fid, image, int(round(float(d.get("quality", 0.9)) * 100)))
+
+    def _send_frame(self, fid, image, quality):
         data = QByteArray()
         buf = QBuffer(data)
         buf.open(QIODevice.OpenModeFlag.WriteOnly)
-        if not result.image().save(buf, "JPG", quality):
+        if not image.save(buf, "JPG", quality):
             self.cell.frames.on_frame(fid, error="JPEG encoding failed")
             return
         buf.close()
@@ -285,9 +315,13 @@ class Panel(QObject):
     cameraHeight = Property(int, lambda self: self._camera_size[1], constant=True)
 
 
-USAGE = """usage: robotraconteur-mini-training-sim [--debug]
+USAGE = """usage: robotraconteur-mini-training-sim [--headless] [--debug]
 
-  --debug  print the messages between the window and the simulation"""
+  --headless  no window, for automated tests: the camera images are rendered off screen. On Linux without a
+              display (no DISPLAY or WAYLAND_DISPLAY), starts an Xvfb virtual display, so Xvfb must be installed
+  --debug     print the messages between the window and the simulation"""
+
+OPTIONS = ("--headless", "--debug")
 
 
 def main():
@@ -297,17 +331,33 @@ def main():
         print(USAGE)
         return
     DEBUG = "--debug" in args
-    unknown = [a for a in args if a != "--debug"]
+    headless = "--headless" in args
+    unknown = [a for a in args if a not in OPTIONS]
     if unknown:
         print(f"unknown option {unknown[0]}\n{USAGE}", file=sys.stderr)
         sys.exit(2)
 
+    xvfb = None
+    if headless and headless_mode.need_xvfb():
+        xvfb = headless_mode.start_xvfb()
+        debug(f"started Xvfb on display {os.environ['DISPLAY']}")
+    try:
+        ret = run(headless)
+    finally:
+        headless_mode.stop_xvfb(xvfb)
+    sys.exit(ret)
+
+
+def run(headless):
+    """Run the simulation and the window (or the off-screen camera of --headless). Returns the exit code."""
     # Use the Fusion style on every platform: the window customizes control backgrounds, which the native Windows and
     # macOS styles do not support, and the Windows installer only includes the Basic and Fusion styles.
     # QT_QUICK_CONTROLS_STYLE can still choose another style.
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Fusion")
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("Robot Raconteur Mini Training Simulator")
+    # --headless has no window to close, so it runs until it is stopped
+    app.setQuitOnLastWindowClosed(not headless)
 
     cell_info = assets.cell()
     scene = cell_scene.CellScene(str(assets.web_dir().joinpath("ur5e_scene.glb")))
@@ -316,22 +366,38 @@ def main():
     panel.cell = cell
     cell.start()
 
-    engine = QQmlApplicationEngine()
-    engine.rootContext().setContextProperty("cellScene", scene)
-    engine.rootContext().setContextProperty("panel", panel)
-    engine.load(QUrl.fromLocalFile(os.path.join(HERE, "main.qml")))
-    if not engine.rootObjects():
-        cell.close()
-        sys.exit("The window could not be created (see the QML errors above)")
-    window = engine.rootObjects()[0]
-    panel.attach(window.findChild(QQuickItem, "captureView"))
+    camera = None
+    if headless:
+        try:
+            camera = headless_mode.HeadlessCamera(os.path.join(HERE, "camera.qml"),
+                                                  {"cellScene": scene, "panel": panel}, panel.cameraWidth,
+                                                  panel.cameraHeight)
+        except RuntimeError as e:
+            cell.close()
+            return f"--headless: {e}"
+        panel.attach_headless(camera)
+        print(f"[mini_training_sim] running headless (camera rendering: {camera.backend}): no window, stop with "
+              "Ctrl+C or SIGTERM", flush=True)
+    else:
+        engine = QQmlApplicationEngine()
+        engine.rootContext().setContextProperty("cellScene", scene)
+        engine.rootContext().setContextProperty("panel", panel)
+        engine.load(QUrl.fromLocalFile(os.path.join(HERE, "main.qml")))
+        if not engine.rootObjects():
+            cell.close()
+            return "The window could not be created (see the QML errors above)"
+        window = engine.rootObjects()[0]
+        panel.attach(window.findChild(QQuickItem, "captureView"))
 
     state_timer = QTimer()
     state_timer.timeout.connect(cell.publish_state)
     state_timer.start(int(ur5e_sim.STATE_PERIOD * 1000))
 
-    # Ctrl+C in the terminal: Python only handles signals while it runs, so wake it up regularly
+    # Ctrl+C in the terminal, or SIGTERM (for example from a test harness): Python only handles signals while it
+    # runs, so wake it up regularly
     signal.signal(signal.SIGINT, lambda *_: app.quit())
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, lambda *_: app.quit())
     wake_timer = QTimer()
     wake_timer.timeout.connect(lambda: None)
     wake_timer.start(200)
@@ -342,4 +408,6 @@ def main():
     finally:
         state_timer.stop()
         cell.close()
-    sys.exit(ret)
+        if camera is not None:
+            camera.close()
+    return ret
