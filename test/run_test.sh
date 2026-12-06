@@ -1,6 +1,7 @@
 #!/bin/sh
 # Test the simulator in podman: start it under Xvfb, drive it with smoke_client.py, run the Python robot and camera
-# clients from the Robot Raconteur examples/standard_devices against it, then stop it with SIGINT.
+# clients from the Robot Raconteur examples/standard_devices against it, then stop it with SIGINT. Then test
+# --headless without a display: it must start and stop its own Xvfb, pass smoke_client.py, and exit on SIGTERM.
 #
 #   test/run_test.sh [wheel dir]
 #
@@ -61,6 +62,17 @@ podman run --rm --shm-size=1g -v "$ROOT":/sim_src:ro -v "$RR/examples":/examples
     kill -INT $SIM || true
     for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 $SIM 2>/dev/null || break; sleep 0.5; done
     if kill -0 $SIM 2>/dev/null; then echo "FAILED: the simulator did not exit on SIGINT"; rc=1; fi
+    kill $(pgrep -x Xvfb) 2>/dev/null || true
+    for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -x Xvfb >/dev/null || break; sleep 0.5; done
+
+    echo "--- --headless smoke_client.py"
+    (unset DISPLAY; exec robotraconteur-mini-training-sim --headless > /out/sim_headless.log 2>&1) &
+    SIM=$!
+    python /tests/smoke_client.py /out/camera_headless.jpg || rc=$?
+    kill -TERM $SIM || true
+    for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 $SIM 2>/dev/null || break; sleep 0.5; done
+    if kill -0 $SIM 2>/dev/null; then echo "FAILED: the headless simulator did not exit on SIGTERM"; rc=1; fi
+    if pgrep -x Xvfb >/dev/null; then echo "FAILED: the Xvfb started by --headless is still running"; rc=1; fi
     exit $rc' || rc=$?
 echo "Output in $OUT"
 if [ $rc -eq 0 ]; then echo "PASS"; else echo "FAIL (see $OUT/sim.log)"; fi

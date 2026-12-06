@@ -3,7 +3,8 @@
     python smoke_client.py <camera image out.jpg>
 
 Connects to the robot, gripper and camera; jogs the base joint 20 degrees, turns the gripper on and off, captures
-raw and compressed frames, measures the camera streaming rate, and reads isoch_info from the camera and gripper."""
+raw and compressed frames (failing if the image is blank), measures the camera streaming rate, and reads isoch_info
+from the camera and gripper."""
 import sys
 import time
 import numpy as np
@@ -46,7 +47,10 @@ gripper.open()
 t0 = time.time()
 img = camera.capture_frame()
 print("capture", img.image_info.width, img.image_info.height, img.data.shape, "mean", float(img.data.mean()),
-      f"{time.time() - t0:.2f}s")
+      "std", float(img.data.std()), f"{time.time() - t0:.2f}s")
+# A blank image (one color) means the 3D view rendered nothing, for example without a GPU API for Qt Quick 3D
+if float(img.data.std()) < 5.0:
+    sys.exit(f"FAILED: the camera image is blank (std {float(img.data.std()):.1f})")
 compressed = camera.capture_frame_compressed()
 open(sys.argv[1], "wb").write(compressed.data.tobytes())
 print("compressed bytes", len(compressed.data))

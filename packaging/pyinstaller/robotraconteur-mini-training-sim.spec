@@ -10,7 +10,7 @@ import os
 import re
 from PyInstaller.utils.hooks import collect_data_files
 
-# main.qml and the device info files, the work cell model and layout, and the standard robdef files
+# The QML files and the device info files, the work cell model and layout, and the standard robdef files
 datas = (collect_data_files('robotraconteur_mini_training_sim')
          + collect_data_files('robotraconteur_mini_training_sim_assets')
          + collect_data_files('RobotRaconteurCompanion'))

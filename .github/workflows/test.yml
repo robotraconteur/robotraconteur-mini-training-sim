@@ -22,3 +22,34 @@ jobs:
           ${{ runner.temp }}/test_out/*.log
           ${{ runner.temp }}/test_out/*.jpg
           ${{ runner.temp }}/test_out/*.png
+
+  # Run the simulator with --headless on Windows (Direct3D, no window) and run the smoke test client against it
+  windows-headless:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install
+      run: python -m pip install .
+    - name: Headless smoke test
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\test_out" | Out-Null
+        $sim = Start-Process -FilePath robotraconteur-mini-training-sim -ArgumentList '--headless' -PassThru `
+          -RedirectStandardOutput "$env:RUNNER_TEMP\test_out\sim_headless.log" `
+          -RedirectStandardError "$env:RUNNER_TEMP\test_out\sim_headless_err.log"
+        try {
+          python test/smoke_client.py "$env:RUNNER_TEMP\test_out\camera_headless.jpg"
+          if ($LASTEXITCODE -ne 0) { throw "smoke_client.py failed ($LASTEXITCODE)" }
+        } finally {
+          Stop-Process -Id $sim.Id -Force -ErrorAction SilentlyContinue
+        }
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: test-output-windows-headless
+        path: |
+          ${{ runner.temp }}/test_out/*.log
+          ${{ runner.temp }}/test_out/*.jpg
